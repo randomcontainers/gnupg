@@ -23,14 +23,14 @@ upstream:
   # date.
   pattern: 'href="gnupg-(2\.[56]\.\d+)\.tar\.bz2"'
   versioning: semver
-  version: 2.5.24
+  version: 2.5.25
   # The second release signature usually reaches the .sig file a day after
   # the tarball, so most bumps see both.
   cooldown: 48h
   artifact:
     url: https://gnupg.org/ftp/gcrypt/gnupg/gnupg-{version}.tar.bz2
     signature: https://gnupg.org/ftp/gcrypt/gnupg/gnupg-{version}.tar.bz2.sig
-    sha256: bf149d01a2b9fcc0e4589b8ae8697d3d5c557ea48ed95a3fa55dd3b1187e6039
+    sha256: cb92f9dd4815d2206682a0eb93e9dec884cf9bcead374ae6a7ca91df9f250091
 image:
   entrypoint: [gpg]
   cmd: [--help]
