@@ -11,8 +11,13 @@ homepage: https://gnupg.org/
 # UnicodeData.txt (Unicode-DFS-2016), and two headers with the FSF
 # all-permissive notice and its warranty disclaimer (FSFULLRWD), which also
 # covers the scripts in sbin. The help texts of the Web Key Directory and mail
-# tools are CC0-1.0.
-license: GPL-3.0-or-later AND GPL-2.0-or-later AND LGPL-2.1-or-later AND (LGPL-3.0-or-later OR GPL-2.0-or-later) AND MIT AND Spencer-86 AND BSD-2-Clause-Views AND Unicode-DFS-2016 AND FSFULLRWD AND CC0-1.0 AND LicenseRef-Public-Domain
+# tools are CC0-1.0. libksba, linked in statically, is LGPL-3.0-or-later OR
+# GPL-2.0-or-later, with its DER builder and parser under LGPL-2.1-or-later and
+# one header under the FSF unlimited license (FSFUL). Its CMS syntax tables are
+# based on the ASN.1 module in RFC 2630, which has the Internet Society's
+# copyright notice (LicenseRef-IETF). Bison generates its ASN.1 syntax parser;
+# the Bison exception lets that parser be used under any terms.
+license: GPL-3.0-or-later AND GPL-2.0-or-later AND LGPL-2.1-or-later AND (LGPL-3.0-or-later OR GPL-2.0-or-later) AND MIT AND Spencer-86 AND BSD-2-Clause-Views AND Unicode-DFS-2016 AND FSFULLRWD AND CC0-1.0 AND LicenseRef-Public-Domain AND FSFUL AND LicenseRef-IETF
 source-release: true
 upstream:
   source: html-index
@@ -31,6 +36,21 @@ upstream:
     url: https://gnupg.org/ftp/gcrypt/gnupg/gnupg-{version}.tar.bz2
     signature: https://gnupg.org/ftp/gcrypt/gnupg/gnupg-{version}.tar.bz2.sig
     sha256: cb92f9dd4815d2206682a0eb93e9dec884cf9bcead374ae6a7ca91df9f250091
+  extra-artifacts:
+    # GnuPG 2.5.25 raised its minimum to libksba 1.8.0, which neither Ubuntu
+    # 26.04 nor Alpine 3.24 has. Its releases are signed with the same keys.
+    # The reconciler moves version and sha256 to each new 1.x release.
+    libksba:
+      version: 1.9.2
+      url: https://gnupg.org/ftp/gcrypt/libksba/libksba-{version}.tar.bz2
+      signature: https://gnupg.org/ftp/gcrypt/libksba/libksba-{version}.tar.bz2.sig
+      sha256: c7e7cf0fa8c556bcd80758bf2dc842bc023fd07461ea684789029db4252c1122
+      track:
+        source: html-index
+        url: https://gnupg.org/ftp/gcrypt/libksba/
+        pattern: 'href="libksba-(1\.\d+\.\d+)\.tar\.bz2"'
+        versioning: semver
+        cooldown: 48h
 image:
   entrypoint: [gpg]
   cmd: [--help]
@@ -49,6 +69,11 @@ test:
       "$tool" --version > tool-version.txt
       test "$(head -n 1 tool-version.txt)" = "${tool##*/} (GnuPG) $VERSION" || { echo "$tool --version printed:" >&2; cat tool-version.txt >&2; exit 1; }
     done
+    # gpgsm must run with the libksba release that the source file names.
+    ksba=$(sed -n 's|^.*/libksba-\([0-9.]*\)\.tar\.bz2$|\1|p' /usr/local/share/randomcontainers/gnupg/source)
+    test -n "$ksba" || { echo "the source file names no libksba tarball" >&2; exit 1; }
+    gpgsm --version > gpgsm-version.txt
+    grep -qx "libksba $ksba" gpgsm-version.txt || { echo "expected libksba $ksba, gpgsm --version printed:" >&2; cat gpgsm-version.txt >&2; exit 1; }
     test "$(gpgconf --list-dirs homedir)" = /cache/.gnupg
     gpgconf --list-components > components.txt
     awk -F: '{ print $1 ":" $3 }' components.txt > programs.txt

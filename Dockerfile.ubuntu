@@ -12,7 +12,12 @@ ARG VERSION
 ARG SOURCE_SHA256
 ADD --checksum=sha256:${SOURCE_SHA256} https://gnupg.org/ftp/gcrypt/gnupg/gnupg-${VERSION}.tar.bz2 /src/
 ADD https://gnupg.org/ftp/gcrypt/gnupg/gnupg-${VERSION}.tar.bz2.sig /src/
-# The GnuPG release signing keys, from https://gnupg.org/signature_key.asc:
+ARG LIBKSBA_VERSION
+ARG LIBKSBA_SHA256
+ADD --checksum=sha256:${LIBKSBA_SHA256} https://gnupg.org/ftp/gcrypt/libksba/libksba-${LIBKSBA_VERSION}.tar.bz2 /src/
+ADD https://gnupg.org/ftp/gcrypt/libksba/libksba-${LIBKSBA_VERSION}.tar.bz2.sig /src/
+# The GnuPG release signing keys, from https://gnupg.org/signature_key.asc,
+# which sign both tarballs:
 #   6DAA 6E64 A76D 2840 571B  4902 5288 97B8 2640 3ADA  Werner Koch (dist signing 2020)
 #   AC8E 115B F73E 2D8D 47FA  9908 E98E 9B2D 19C6 C8BD  Niibe Yutaka (GnuPG Release Key)
 #   3B76 1AE4 E63B F351 9CE7  D63B ECB6 64CB E133 2EEF  Alexander Kulbartsch (GnuPG Release Key)
@@ -26,8 +31,10 @@ COPY keys/gnupg-release.gpg /tmp/gnupg-release.gpg
 WORKDIR /src
 RUN set -eu; \
     gpgv --keyring /tmp/gnupg-release.gpg "gnupg-${VERSION}.tar.bz2.sig" "gnupg-${VERSION}.tar.bz2"; \
-    mkdir gnupg; \
-    tar -xjf "gnupg-${VERSION}.tar.bz2" -C gnupg --strip-components=1
+    gpgv --keyring /tmp/gnupg-release.gpg "libksba-${LIBKSBA_VERSION}.tar.bz2.sig" "libksba-${LIBKSBA_VERSION}.tar.bz2"; \
+    mkdir gnupg libksba; \
+    tar -xjf "gnupg-${VERSION}.tar.bz2" -C gnupg --strip-components=1; \
+    tar -xjf "libksba-${LIBKSBA_VERSION}.tar.bz2" -C libksba --strip-components=1
 
 FROM ${BASE_IMAGE} AS build
 ARG DEBIAN_FRONTEND=noninteractive
@@ -45,17 +52,27 @@ RUN dpkg-query -W -f '${Package}\n' | LC_ALL=C sort -u > /tmp/base-packages; \
       libgcrypt20-dev \
       libgnutls28-dev \
       libgpg-error-dev \
-      libksba-dev \
       libnpth0-dev \
       libreadline-dev \
       libsqlite3-dev \
       pkgconf \
       zlib1g-dev; \
     rm -rf /var/lib/apt/lists/*
+ARG JOBS
+# GnuPG needs a newer libksba than the distro has. It is linked statically: a
+# libksba.so.8 in /usr/local/lib would also be loaded by the distro's programs
+# in images built on this one.
+COPY --link --from=source /src/libksba /src/libksba
+WORKDIR /src/libksba
+RUN ./configure --prefix=/usr/local --disable-shared --enable-static --disable-doc; \
+    make -j"${JOBS:-$(nproc)}"; \
+    make check; \
+    make install
+
 COPY --link --from=source /src/gnupg /src/gnupg
 WORKDIR /src/gnupg
-ARG JOBS
 ARG VERSION
+ARG LIBKSBA_VERSION
 # Smartcards (scdaemon), TPMs (tpm2d) and LDAP keyservers are left out: a
 # container rarely reaches a card reader or a TPM, and they would add libusb,
 # PC/SC, TSS and OpenLDAP. configure silently drops dirmngr without a TLS
@@ -70,7 +87,7 @@ ARG VERSION
 # interpreter, gpg-authcode-sign.sh, a wrapper for Windows code signing with
 # osslsigncode, and the card tools gpg-card and gpg-auth, which work only with
 # scdaemon; all four are removed.
-RUN ./configure \
+RUN PKG_CONFIG_PATH=/usr/local/lib/pkgconfig ./configure \
       --prefix=/usr/local \
       --disable-doc \
       --disable-ldap \
@@ -99,7 +116,10 @@ RUN ./configure \
     install -m 644 doc/help.txt doc/mail-tube.txt doc/wks-utils.txt /out/usr/local/share/gnupg/; \
     /out/usr/local/bin/gpg --version > /tmp/gpg-version; \
     test "$(head -n 1 /tmp/gpg-version)" = "gpg (GnuPG) ${VERSION}" \
-      || { cat /tmp/gpg-version >&2; exit 1; }
+      || { cat /tmp/gpg-version >&2; exit 1; }; \
+    /out/usr/local/bin/gpgsm --version > /tmp/gpgsm-version; \
+    grep -qx "libksba ${LIBKSBA_VERSION}" /tmp/gpgsm-version \
+      || { cat /tmp/gpgsm-version >&2; exit 1; }
 
 ARG BASE_IMAGE
 # runtime-deps lists the packages that own the libraries the binaries load,
@@ -108,17 +128,25 @@ ARG BASE_IMAGE
 RUN --mount=type=bind,source=runtime-deps.ubuntu,target=/tmp/runtime-deps.extra \
     set -eu; \
     meta=/out/usr/local/share/randomcontainers/gnupg; \
-    mkdir -p "$meta/licenses"; \
+    mkdir -p "$meta/licenses/libksba"; \
     cp AUTHORS COPYING COPYING.CC0 COPYING.GPL2 COPYING.LGPL21 COPYING.LGPL3 COPYING.other "$meta/licenses/"; \
+    for f in AUTHORS COPYING COPYING.GPLv2 COPYING.GPLv3 COPYING.LGPLv3; do \
+      cp "/src/libksba/$f" "$meta/licenses/libksba/"; \
+    done; \
+    sed '/\*\//q' /src/libksba/src/asn1-constants.h > "$meta/licenses/libksba/COPYING.asn1-constants"; \
+    grep -q 'the authors give unlimited permission' "$meta/licenses/libksba/COPYING.asn1-constants"; \
     echo "${VERSION}" > "$meta/version"; \
     printf '%s\n' \
       "https://gnupg.org/ftp/gcrypt/gnupg/gnupg-${VERSION}.tar.bz2" \
       "https://gnupg.org/ftp/gcrypt/gnupg/gnupg-${VERSION}.tar.bz2.sig" \
+      "https://gnupg.org/ftp/gcrypt/libksba/libksba-${LIBKSBA_VERSION}.tar.bz2" \
+      "https://gnupg.org/ftp/gcrypt/libksba/libksba-${LIBKSBA_VERSION}.tar.bz2.sig" \
       "https://github.com/randomcontainers/gnupg/releases/tag/v${VERSION}" \
       > "$meta/source"; \
     { \
       echo "base: ${BASE_IMAGE}"; \
       echo "compiler: $(cc --version | head -n 1)"; \
+      echo "libksba: ${LIBKSBA_VERSION}"; \
       echo "configure: $(sed -n 's/^  \$ \.\/configure //p' config.log)"; \
       sed -n '/has been configured as follows/,$p' /tmp/configure.log; \
       cat /tmp/gpg-version; \
