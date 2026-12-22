@@ -82,7 +82,7 @@ test:
     gpgconf --kill all
   - |
     # The pqc algorithm string makes a Brainpool P-384 primary key with a
-    # Kyber-768 + Brainpool P-256 encryption subkey, public key algorithm 8.
+    # Kyber-768 + Brainpool P-384 encryption subkey, public key algorithm 8.
     gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key 'PQC Test <pqc@example.org>' pqc default never
     gpg --batch --with-colons --list-keys pqc@example.org > pqc-keys.txt
     test "$(awk -F: '$1 == "sub" { print $4 }' pqc-keys.txt)" = 8 || { echo "expected one Kyber subkey:" >&2; cat pqc-keys.txt >&2; exit 1; }

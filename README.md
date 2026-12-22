@@ -68,7 +68,7 @@ Without a terminal, gpg cannot ask for a passphrase. In scripts, pass `--batch -
 
 Not included: `scdaemon`, `tpm2d` and the card tools `gpg-card` and `gpg-auth`, so smartcards, security keys such as YubiKeys, and keys held in a TPM do not work; LDAP keyservers; the manual, the man pages and the translations. The Ubuntu base image already has the distro's `gpgv` 2.4 in `/usr/bin`; `/usr/local/bin` comes first in `PATH`. `gpg --version` lists the libgcrypt version and the algorithms, and the configure summary is in `/usr/local/share/randomcontainers/gnupg/buildinfo`.
 
-New keys use GnuPG's default algorithms, ed25519 for signing and cv25519 for encryption. With the `pqc` algorithm, `--quick-generate-key` makes a Brainpool P-384 primary key instead, with a composite Kyber-768 and Brainpool P-256 encryption subkey in the LibrePGP v5 format, which GnuPG 2.4 and most other OpenPGP implementations cannot use.
+New keys use GnuPG's default algorithms, ed25519 for signing and cv25519 for encryption. With the `pqc` algorithm, `--quick-generate-key` makes a Brainpool P-384 primary key instead, with a composite Kyber-768 and Brainpool P-384 encryption subkey in the LibrePGP v5 format, which GnuPG 2.4 and most other OpenPGP implementations cannot use.
 
 ## Default or slim
 
