@@ -157,7 +157,7 @@ Before compiling, the build checks the GnuPG and libksba tarballs against the SH
 
 ## Updates
 
-The project checks the release tarballs listed on [gnupg.org/ftp/gcrypt/gnupg](https://gnupg.org/ftp/gcrypt/gnupg/) every 15 minutes. A release is picked up once its tarball is 48 hours old and its signature is on gnupg.org. The second release signature is usually added a day after the tarball, so most builds check both. The new version and the tarball's SHA-256 are then committed to `package.yml` and the images are rebuilt. A release signed with a key that is not in `keys/gnupg-release.gpg` fails to build until the key is added. Only the newest release is built; tags of older versions stay as they were last built.
+The project checks the release tarballs listed on [gnupg.org/ftp/gcrypt/gnupg](https://gnupg.org/ftp/gcrypt/gnupg/) several times a day. A release is picked up once its tarball is 48 hours old and its signature is on gnupg.org. The second release signature is usually added a day after the tarball, so most builds check both. The new version and the tarball's SHA-256 are then committed to `package.yml` and the images are rebuilt. A release signed with a key that is not in `keys/gnupg-release.gpg` fails to build until the key is added. Only the newest release is built; tags of older versions stay as they were last built.
 
 New libksba 1.x releases are taken from [gnupg.org/ftp/gcrypt/libksba](https://gnupg.org/ftp/gcrypt/libksba/) in the same way, 48 hours after their tarball appears, and the images are rebuilt with them.
 
